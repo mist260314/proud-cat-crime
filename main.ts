@@ -55,7 +55,22 @@ function readDimensions(bytes: Buffer): { width: number; height: number } {
   return { width, height };
 }
 
+function verifyChunkLayout(bytes: Buffer): void {
+  // A signature alone does not prove the file is a whole PNG: the
+  // first chunk after it must be IHDR, and the stream must close
+  // with the twelve-byte IEND chunk. Checking both ends catches a
+  // truncated download that would otherwise pass the size gate and
+  // ship a half-drawn crime scene to the judges.
+  const ihdr = bytes.subarray(12, 16).toString("ascii");
+  if (ihdr !== "IHDR") fail(`first chunk is ${ihdr}, not IHDR`);
+  const trailer = bytes.subarray(bytes.length - 8, bytes.length - 4);
+  if (trailer.toString("ascii") !== "IEND") {
+    fail("entry.png has no IEND trailer; the picture is truncated");
+  }
+}
+
 const picture = readSource();
+verifyChunkLayout(picture);
 const { width, height } = readDimensions(picture);
 
 mkdirSync(OUT_DIR, { recursive: true });
